@@ -385,6 +385,13 @@ jobs:
             cp -r /tmp/android-clean android
             rm -f /tmp/widgets_on
           fi
+      - name: Notifications show the app logo
+        continue-on-error: true
+        run: |
+          R=android/app/src/main/res
+          mkdir -p $R/drawable
+          for k in general ai system alert reminder security; do cp $R/mipmap-xxxhdpi/ic_launcher.png $R/drawable/ic_large_$k.png; done
+          echo "Notification large icons replaced with the app logo"
       - name: Cache Gradle downloads
         uses: actions/cache@v4
         with:
