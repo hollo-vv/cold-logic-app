@@ -392,6 +392,11 @@ jobs:
           mkdir -p $R/drawable
           for k in general ai system alert reminder security; do cp $R/mipmap-xxxhdpi/ic_launcher.png $R/drawable/ic_large_$k.png; done
           echo "Notification large icons replaced with the app logo"
+      - name: Add bank SMS reader
+        continue-on-error: true
+        run: |
+          rm -f /tmp/sms_on
+          if bash tools/add-sms.sh; then echo "SMS reader added"; else echo "::warning::SMS reader could not be added."; bash tools/remove-sms.sh || true; fi
       - name: Cache Gradle downloads
         uses: actions/cache@v4
         with:
@@ -421,6 +426,11 @@ jobs:
           ok=0
           for i in 1 2 3 4; do
             if ./gradlew assembleDebug 2>&1 | tee /tmp/gradle.log; then ok=1; break; fi
+            if [ -f /tmp/sms_on ] && grep -qE "error:|Execution failed for task ':app:(compile|process|merge|verify|package)" /tmp/gradle.log; then
+              echo "::warning::The SMS reader did not build. Removing it and trying again."
+              (cd .. && bash tools/remove-sms.sh)
+              continue
+            fi
             if [ -f /tmp/widgets_on ] && grep -qE "error:|Execution failed for task ':app:(compile|process|merge|verify|package)" /tmp/gradle.log; then
               echo "::warning::The widget code did not build. Building the app without widgets."
               break
