@@ -118,10 +118,10 @@ jobs:
                       keyAlias System.getenv("UPLOAD_KEY_ALIAS")
                       keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
                   }
-                  buildTypes {
-                      release {
-                          signingConfig signingConfigs.upload
-                      }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.upload
                   }
               }
           }
@@ -190,10 +190,10 @@ jobs:
                       keyAlias System.getenv("UPLOAD_KEY_ALIAS")
                       keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
                   }
-                  buildTypes {
-                      release {
-                          signingConfig signingConfigs.upload
-                      }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.upload
                   }
               }
           }
