@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>COLD LOGIC Privacy Policy</title><meta name="description" content="How COLD LOGIC handles your data."><meta name="robots" content="index,follow">
+<style>
+:root{--bg:#f6f6fa;--fg:#17171f;--mu:#585868;--card:#ffffff;--line:#dcdce6;--acc:#5b3fd6}
+@media (prefers-color-scheme:dark){:root{--bg:#09090d;--fg:#f2f2f7;--mu:#a9a9bd;--card:#13131a;--line:#262633;--acc:#8fb4ff}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.65 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:28px max(18px,env(safe-area-inset-left)) 60px}
+main{max-width:720px;margin:0 auto}
+h1{font:700 30px/1.15 "Space Grotesk",Inter,system-ui,sans-serif;letter-spacing:.02em;margin:0 0 6px}
+h2{font:700 19px/1.3 "Space Grotesk",Inter,system-ui,sans-serif;margin:34px 0 8px}
+p,li{color:var(--fg)}
+.mu{color:var(--mu);font-size:14px}
+a{color:var(--acc)}
+ul{padding-left:22px}
+li{margin:5px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-size:14.5px;display:block;overflow-x:auto}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{color:var(--mu);font-weight:600}
+</style></head><body><main>
+<h1>COLD LOGIC Privacy Policy</h1>
+<p class="mu">Effective 15 December 2026 · Developer: __DEVELOPER__ · Contact: <a href="mailto:__SUPPORT_EMAIL__">__SUPPORT_EMAIL__</a></p>
+<p>COLD LOGIC is a personal planner: routine, timetable, tasks, exams, attendance, work-out, food and water, a diary, a money tracker, goals and a focus timer. This page explains what the app does with your information. In short: your planner belongs to you, it is saved to your own private cloud space, there are no ads, and nothing is sold or used for tracking.</p>
+
+<h2>1. What we collect</h2>
+<div class="card"><table>
+<tr><th>What</th><th>Why</th><th>Where it goes</th></tr>
+<tr><td>Google account name, email address and a unique account ID (when you sign in)</td><td>To sign you in, show who is signed in and keep your data separate from everyone else's</td><td>Google Sign-In and Firebase Authentication (Google)</td></tr>
+<tr><td>Your planner data: routine, timetable, tasks, exams, attendance, notes, goals, work-out, food and water, diary entries, money accounts and entries, settings, name, profile photo, backgrounds and files you add (up to 8 MB each)</td><td>To save your planner and keep your devices in sync</td><td>Your private space in Cloud Firestore (Google Cloud). Only your signed-in account can read it</td></tr>
+<tr><td>Friends feature, only if you use it: friend code, display name, small profile picture, level, today's percentage and streak (you can hide these), online or focus status, friend requests, messages (up to 400 characters), the people you block and any report you file</td><td>To connect you with friends you add</td><td>Cloud Firestore. Your friends can see your profile details and messages sent to them</td></tr>
+<tr><td>Text you type to the AI assistant and a short summary of today's plan (task names and times, completion figures)</td><td>To answer you. This only happens if you turn the assistant on with your own Groq key</td><td>Sent from your phone straight to Groq. See section 5</td></tr>
+</table></div>
+<p>We do not collect your location, contacts, call history or text messages. We do not run advertising or analytics tools in the app.</p>
+
+<h2>2. What stays on your device</h2>
+<p>The app keeps a working copy of your planner on your phone so it opens fast and works offline. Your Groq key (if you add one) stays on your device only and is never uploaded. The Diary and Money passcodes are stored only as one-way scrambled codes (hashes), never as the passcode itself, and they travel with your planner so the locks work on your other devices.</p>
+
+<h2>3. Cloud storage and security</h2>
+<p>When you are signed in, your planner is stored in Cloud Firestore in a space tied to your account ID. Data is encrypted while it travels and while it is stored, using Google's standard protection. It is not end-to-end encrypted, which means the developer can technically open the database in the Firebase console. The developer will not read your content, except to fix a fault you report, to handle an abuse report, or if the law requires it. Security rules stop other users from reading your planner.</p>
+
+<h2>4. Device permissions</h2>
+<ul>
+<li><b>Notifications and exact alarms:</b> reminders for tasks, exams, birthdays and the focus timer. Alarms are set again after a restart.</li>
+<li><b>Microphone:</b> only used by the music visualizer to react to sound around you. Audio is analysed on the phone as it plays and is never recorded, stored or sent anywhere.</li>
+<li><b>Biometrics:</b> only to unlock the Money section or Diary if you turn that on. Your phone handles the fingerprint or face check, and the app never receives it.</li>
+<li><b>Vibration:</b> for tap feedback.</li>
+</ul>
+
+<h2>5. Other companies that handle data</h2>
+<ul>
+<li><b>Google</b> provides Sign-In, Firebase Authentication and Cloud Firestore, and serves the fonts used by the app. Google receives your IP address when these are used. See the <a href="https://policies.google.com/privacy">Google Privacy Policy</a>.</li>
+<li><b>Groq</b> receives your messages to the AI assistant only if you add your own Groq key and use the assistant. See <a href="https://groq.com/privacy-policy/">Groq's privacy policy</a>. If you do not add a key, nothing is sent.</li>
+</ul>
+<p>We do not sell your data and we do not share it for advertising.</p>
+
+<h2>6. Keeping and deleting your data</h2>
+<p>Your data is kept while your account exists. You can delete your account at any time in the app: <b>Settings, General, Delete account and data</b>. This removes your cloud planner, your uploaded files, your friend profile, friend code, requests, messages and blocks, and your sign-in, then clears the app on that phone. If you cannot open the app, follow the steps on the <a href="delete-account.html">account deletion page</a>. Friend messages are also removed automatically from the app after 14 days. Google may keep encrypted backup copies for a limited time under its own terms after deletion.</p>
+<p>You can export a copy of your planner from <b>Settings, Backup</b> at any time.</p>
+
+<h2>7. Children</h2>
+<p>COLD LOGIC is not meant for children under 13, and we do not knowingly collect data from them. If you think a child has made an account, contact us and we will delete it.</p>
+
+<h2>8. Your choices and rights</h2>
+<p>You can see, change and export your data in the app, turn off the friends feature by not adding friends, stop sharing your progress with friends, block or report anyone, and delete everything. Depending on where you live you may have further rights to access, correct or delete your data. Email us and we will help.</p>
+
+<h2>9. Changes</h2>
+<p>If this policy changes in a way that matters, we will update the date at the top and tell you in the app.</p>
+
+<h2>10. Contact</h2>
+<p>__DEVELOPER__ · <a href="mailto:__SUPPORT_EMAIL__">__SUPPORT_EMAIL__</a></p>
+</main></body></html>

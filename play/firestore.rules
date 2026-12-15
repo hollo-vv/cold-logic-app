@@ -1,0 +1,83 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signed() { return request.auth != null; }
+
+    // Each person's planner data and uploaded files live under their own id.
+    // Only that signed-in person can read, write or delete them.
+    match /users/{uid}/d/{doc} {
+      allow read, write: if signed() && request.auth.uid == uid;
+    }
+
+    // Friends (optional feature)
+    function pairOk(a, b) {
+      return exists(/databases/$(database)/documents/reqs/$(a + '_' + b))
+        && get(/databases/$(database)/documents/reqs/$(a + '_' + b)).data.st == 'ok';
+    }
+    function friends(other) {
+      return signed() && (pairOk(request.auth.uid, other) || pairOk(other, request.auth.uid));
+    }
+    function blockedBy(target, who) {
+      return exists(/databases/$(database)/documents/blocks/$(target + '_' + who));
+    }
+
+    // A profile can be read by its owner and by that person's friends.
+    match /users/{uid} {
+      allow read: if signed() && (request.auth.uid == uid || friends(uid));
+      allow create, update: if signed() && request.auth.uid == uid;
+      allow delete: if signed() && request.auth.uid == uid;
+    }
+
+    // Friend codes
+    match /codes/{code} {
+      allow get: if signed();
+      allow create: if signed() && request.resource.data.uid == request.auth.uid;
+      allow update, delete: if signed() && resource.data.uid == request.auth.uid;
+    }
+
+    // Friend requests. Someone you blocked cannot send you a new one.
+    match /reqs/{id} {
+      allow read: if signed() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if signed()
+        && request.resource.data.from == request.auth.uid
+        && request.resource.data.to != request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.to
+        && request.resource.data.st == 'p'
+        && !blockedBy(request.resource.data.to, request.auth.uid);
+      allow update: if signed()
+        && resource.data.to == request.auth.uid
+        && resource.data.st == 'p'
+        && request.resource.data.st == 'ok'
+        && request.resource.data.from == resource.data.from
+        && request.resource.data.to == resource.data.to;
+      allow delete: if signed() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+
+    // Messages between friends
+    match /msgs/{id} {
+      allow read: if signed() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+      allow create: if signed()
+        && request.resource.data.from == request.auth.uid
+        && friends(request.resource.data.to)
+        && request.resource.data.text.size() <= 400;
+      allow delete: if signed() && (resource.data.from == request.auth.uid || resource.data.to == request.auth.uid);
+    }
+
+    // People you blocked. Only you can see or change your own list.
+    match /blocks/{id} {
+      allow create: if signed()
+        && request.resource.data.from == request.auth.uid
+        && id == request.auth.uid + '_' + request.resource.data.to;
+      allow read, delete: if signed() && resource.data.from == request.auth.uid;
+    }
+
+    // Abuse reports. Anyone signed in can file one, nobody can read them in the app.
+    // The developer reads them in the Firebase console.
+    match /reports/{id} {
+      allow create: if signed() && request.resource.data.from == request.auth.uid;
+    }
+
+    // Everything else is closed.
+  }
+}
