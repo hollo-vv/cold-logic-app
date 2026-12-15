@@ -3,11 +3,18 @@ name: Build Google Play bundle
 # It never touches the normal APK build. It makes a signed .aab (Android App Bundle) for the Play Console.
 on:
   workflow_dispatch:
+    inputs:
+      selftest:
+        description: 'Check the signing steps with a throwaway key (the result must NOT be uploaded to Google Play)'
+        type: boolean
+        default: false
 jobs:
   build:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    env:
+      SELFTEST_PW: selftest123
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,6 +100,12 @@ jobs:
           UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
           UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
         run: |
+          if [ "${{ inputs.selftest }}" = "true" ] && [ -z "$KS" ]; then
+            keytool -genkeypair -keystore "$RUNNER_TEMP/selftest.jks" -storepass "$SELFTEST_PW" -keypass "$SELFTEST_PW" -alias selftest -keyalg RSA -keysize 2048 -validity 30 -dname "CN=selftest" 2>/dev/null
+            KS=$(base64 -w0 "$RUNNER_TEMP/selftest.jks"); UPLOAD_STORE_PASSWORD=$SELFTEST_PW; UPLOAD_KEY_ALIAS=selftest; UPLOAD_KEY_PASSWORD=$SELFTEST_PW
+            echo "SELFTEST_RUN=1" >> "$GITHUB_ENV"
+            echo "::warning::SELF TEST: signing with a throwaway key. Do not upload this bundle."
+          fi
           if [ -n "$KS" ] && [ -n "$UPLOAD_STORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_ALIAS" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
             echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
             cat >> android/app/build.gradle <<GRADLE
@@ -142,9 +155,9 @@ jobs:
         run: npx cap sync android
       - name: Build the bundle
         env:
-          UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
-          UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
-          UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD || env.SELFTEST_PW }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS || 'selftest' }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD || env.SELFTEST_PW }}
         run: |
           set -o pipefail
           cd android
@@ -204,7 +217,7 @@ jobs:
           if [ "$SIGNED" = "1" ]; then keytool -printcert -jarfile "$B" | grep -E "SHA256|SHA1" || true; fi
       - name: Keep the bundle
         run: |
-          if [ "$SIGNED" = "1" ]; then N=ColdLogic-play-build${{ github.run_number }}.aab; else N=ColdLogic-play-UNSIGNED-build${{ github.run_number }}.aab; fi
+          if [ "$SELFTEST_RUN" = "1" ]; then N=ColdLogic-play-SELFTEST-do-not-upload-build${{ github.run_number }}.aab; elif [ "$SIGNED" = "1" ]; then N=ColdLogic-play-build${{ github.run_number }}.aab; else N=ColdLogic-play-UNSIGNED-build${{ github.run_number }}.aab; fi
           cp android/app/build/outputs/bundle/release/app-release.aab "$N"
           echo "AAB_NAME=$N" >> "$GITHUB_ENV"
           mkdir -p play-assets
