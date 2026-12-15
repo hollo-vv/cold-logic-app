@@ -1,0 +1,217 @@
+name: Build Google Play bundle
+# Run this by hand: GitHub, Actions, "Build Google Play bundle", Run workflow.
+# It never touches the normal APK build. It makes a signed .aab (Android App Bundle) for the Play Console.
+on:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Play version of the app
+        run: |
+          # Newer Capacitor (targets Android 16, API 36, which Google Play now requires)
+          cp package.play.json package.json
+          # The Play build has no ERP sync and no bank-SMS import
+          sed -i 's/window.CL_PLAY = false/window.CL_PLAY = true/' www/app-config.js
+          grep -n "CL_PLAY\|CL_AUTH" www/app-config.js
+          grep -q "CL_PLAY = true" www/app-config.js
+          if grep -q "CL_AUTH = null" www/app-config.js; then echo "::warning::Google sign-in is not configured yet (CL_AUTH is null in www/app-config.js). This build will not ask people to sign in."; fi
+      - name: Install
+        run: npm install
+      - name: Add Android project
+        run: npx cap add android
+      - name: Version number
+        run: |
+          sed -i -E "s/versionCode [0-9]+/versionCode ${{ github.run_number }}/; s/versionName \"[^\"]*\"/versionName \"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -n "versionCode\|versionName\|targetSdk\|compileSdk\|minSdk" android/app/build.gradle android/variables.gradle || true
+      - name: App name
+        run: |
+          S=android/app/src/main/res/values/strings.xml
+          sed -i 's#>COLD LOGIC<#>𝙲𝙾𝙻𝙳 𝙻𝙾𝙶𝙸𝙲<#g' $S
+          cat $S
+      - name: App icon (same artwork as the normal build)
+        run: |
+          pip install pillow
+          sed -n "/base64 -d > \/tmp\/icon-src.jpg <<'B64'/,/^ *B64\$/p" .github/workflows/build-apk.yml | sed '1d;$d' | sed 's/^ *//' | base64 -d > /tmp/icon-src.jpg
+          python3 - <<'PY'
+          from PIL import Image
+          src = Image.open('/tmp/icon-src.jpg').convert('RGB')
+          icon = src.resize((512, 512), Image.LANCZOS)
+          icon.save('www/icons/icon-512.png')
+          mask = Image.new('RGB', (512, 512), (0, 0, 0))
+          inner = src.resize((280, 280), Image.LANCZOS)
+          mask.paste(inner, (116, 116))
+          mask.save('www/icons/maskable-512.png')
+          PY
+          python3 tools/make_icons.py android/app/src/main/res www/icons
+          sed -i 's/#09090D/#000000/' android/app/src/main/res/values/ic_launcher_background.xml
+      - name: Permissions (reminders, boot, microphone for the visualizer, biometrics)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          for P in POST_NOTIFICATIONS SCHEDULE_EXACT_ALARM RECEIVE_BOOT_COMPLETED VIBRATE RECORD_AUDIO MODIFY_AUDIO_SETTINGS USE_BIOMETRIC; do
+            sed -i "s#</manifest>#    <uses-permission android:name=\"android.permission.$P\" />\n</manifest>#" $M
+          done
+          # Keep sign-in tokens and personal data out of automatic cloud backups
+          sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' $M
+          grep -n "allowBackup\|uses-permission" $M
+      - name: Add home-screen widgets
+        continue-on-error: true
+        run: |
+          rm -f /tmp/widgets_on
+          rm -rf /tmp/android-clean
+          cp -r android /tmp/android-clean
+          if bash tools/add-widgets.sh; then
+            echo "Widgets added"
+          else
+            echo "::warning::Widgets could not be added. Building without them."
+            rm -rf android
+            cp -r /tmp/android-clean android
+            rm -f /tmp/widgets_on
+          fi
+      - name: Notifications show the app logo
+        continue-on-error: true
+        run: |
+          R=android/app/src/main/res
+          mkdir -p $R/drawable
+          for k in general ai system alert reminder security; do cp $R/mipmap-xxxhdpi/ic_launcher.png $R/drawable/ic_large_$k.png; done
+      - name: Add Google sign-in
+        run: bash tools/add-google-signin.sh
+      - name: Sign with your upload key
+        env:
+          KS: ${{ secrets.PLAY_UPLOAD_KEYSTORE_B64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ] && [ -n "$UPLOAD_STORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_ALIAS" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "$KS" | base64 -d > "$RUNNER_TEMP/upload.jks"
+            cat >> android/app/build.gradle <<GRADLE
+
+          android {
+              signingConfigs {
+                  upload {
+                      storeFile file("$RUNNER_TEMP/upload.jks")
+                      storePassword System.getenv("UPLOAD_STORE_PASSWORD")
+                      keyAlias System.getenv("UPLOAD_KEY_ALIAS")
+                      keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
+                  }
+                  buildTypes {
+                      release {
+                          signingConfig signingConfigs.upload
+                      }
+                  }
+              }
+          }
+          GRADLE
+            echo "SIGNED=1" >> "$GITHUB_ENV"
+            echo "Signing the bundle with your upload key"
+          else
+            echo "::warning::No upload key secrets found. This bundle is UNSIGNED, so it is only a build check. Google Play needs the signed one."
+            echo "SIGNED=0" >> "$GITHUB_ENV"
+          fi
+      - name: Cache Gradle downloads
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-play-${{ runner.os }}-${{ hashFiles('package.play.json') }}
+          restore-keys: gradle-play-${{ runner.os }}-
+      - name: Use a Maven mirror first (avoids rate limit errors)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+          allprojects {
+            buildscript { repositories { maven { url mirror } } }
+            repositories { maven { url mirror } }
+          }
+          GRADLE
+          sed -i 's/^          //' ~/.gradle/init.d/mirror.gradle
+      - name: Sync web files
+        run: npx cap sync android
+      - name: Build the bundle
+        env:
+          UPLOAD_STORE_PASSWORD: ${{ secrets.PLAY_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.PLAY_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.PLAY_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -o pipefail
+          cd android
+          chmod +x gradlew
+          ok=0
+          for i in 1 2 3; do
+            if ./gradlew bundleRelease 2>&1 | tee /tmp/gradle.log; then ok=1; break; fi
+            if [ -f /tmp/widgets_on ] && grep -qE "error:|Execution failed for task ':app:(compile|process|merge|verify|package)" /tmp/gradle.log; then
+              echo "::warning::The widget code did not build. Building the app without widgets."
+              break
+            fi
+            echo "Attempt $i failed, retrying in 60s"
+            sleep 60
+          done
+          if [ $ok -ne 1 ] && [ -f /tmp/widgets_on ]; then
+            cd ..
+            rm -rf android
+            cp -r /tmp/android-clean android
+            rm -f /tmp/widgets_on
+            # put back what the later steps added: the upload-key block and the Google sign-in plugin
+            bash tools/add-google-signin.sh
+            if [ "$SIGNED" = "1" ]; then
+              cat >> android/app/build.gradle <<GRADLE
+
+          android {
+              signingConfigs {
+                  upload {
+                      storeFile file("$RUNNER_TEMP/upload.jks")
+                      storePassword System.getenv("UPLOAD_STORE_PASSWORD")
+                      keyAlias System.getenv("UPLOAD_KEY_ALIAS")
+                      keyPassword System.getenv("UPLOAD_KEY_PASSWORD")
+                  }
+                  buildTypes {
+                      release {
+                          signingConfig signingConfigs.upload
+                      }
+                  }
+              }
+          }
+          GRADLE
+            fi
+            npx cap sync android
+            cd android
+            chmod +x gradlew
+            ./gradlew bundleRelease || exit 1
+            ok=1
+          fi
+          [ $ok -eq 1 ] || exit 1
+      - name: Show what the bundle targets
+        run: |
+          B=android/app/build/outputs/bundle/release/app-release.aab
+          ls -l $B
+          M=$(find android/app/build/intermediates -path '*merged_manifests/release*' -name AndroidManifest.xml | head -1)
+          echo "Merged manifest: $M"
+          grep -E "package=|versionCode|versionName|targetSdkVersion|minSdkVersion|uses-permission|allowBackup" "$M" | head -40
+          if grep -q "READ_SMS" "$M"; then echo "::error::The Play build must not contain the SMS permission"; exit 1; fi
+          if [ "$SIGNED" = "1" ]; then keytool -printcert -jarfile "$B" | grep -E "SHA256|SHA1" || true; fi
+      - name: Keep the bundle
+        run: |
+          if [ "$SIGNED" = "1" ]; then N=ColdLogic-play-build${{ github.run_number }}.aab; else N=ColdLogic-play-UNSIGNED-build${{ github.run_number }}.aab; fi
+          cp android/app/build/outputs/bundle/release/app-release.aab "$N"
+          echo "AAB_NAME=$N" >> "$GITHUB_ENV"
+          mkdir -p play-assets
+          cp www/icons/icon-512.png play-assets/icon-512.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ColdLogic-play-build${{ github.run_number }}
+          path: |
+            ${{ env.AAB_NAME }}
+            play-assets/icon-512.png
