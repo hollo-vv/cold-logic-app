@@ -397,6 +397,13 @@ jobs:
         run: |
           rm -f /tmp/sms_on
           if bash tools/add-sms.sh; then echo "SMS reader added"; else echo "::warning::SMS reader could not be added."; bash tools/remove-sms.sh || true; fi
+      - name: Add Google sign-in
+        continue-on-error: true
+        env:
+          CRED_VER: "1.3.0"
+        run: |
+          rm -f /tmp/google_on
+          if bash tools/add-google-signin.sh; then echo "Google sign-in added"; else echo "::warning::Google sign-in could not be added."; bash tools/remove-google-signin.sh || true; fi
       - name: Cache Gradle downloads
         uses: actions/cache@v4
         with:
@@ -426,9 +433,15 @@ jobs:
           ok=0
           for i in 1 2 3 4; do
             if ./gradlew assembleDebug 2>&1 | tee /tmp/gradle.log; then ok=1; break; fi
+            if [ -f /tmp/google_on ] && grep -qE "androidx.credentials|googleid|GoogleSignIn|requires libraries and applications that depend on it" /tmp/gradle.log; then
+              echo "::warning::The Google sign-in libraries did not build. Removing them and trying again."
+              (cd .. && bash tools/remove-google-signin.sh)
+              continue
+            fi
             if [ -f /tmp/sms_on ] && grep -qE "error:|Execution failed for task ':app:(compile|process|merge|verify|package)" /tmp/gradle.log; then
               echo "::warning::The SMS reader did not build. Removing it and trying again."
               (cd .. && bash tools/remove-sms.sh)
+              if [ -f /tmp/google_on ]; then (cd .. && CRED_VER=1.3.0 bash tools/add-google-signin.sh); fi
               continue
             fi
             if [ -f /tmp/widgets_on ] && grep -qE "error:|Execution failed for task ':app:(compile|process|merge|verify|package)" /tmp/gradle.log; then
@@ -444,6 +457,7 @@ jobs:
               rm -rf android
               cp -r /tmp/android-clean android
               rm -f /tmp/widgets_on
+              if [ -f /tmp/google_on ]; then CRED_VER=1.3.0 bash tools/add-google-signin.sh || bash tools/remove-google-signin.sh; fi
               npx cap sync android
               cd android
               chmod +x gradlew
@@ -454,7 +468,7 @@ jobs:
           fi
       - name: Show which key signed the APK
         run: |
-          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null | grep -E "SHA256|Alias"
+          keytool -list -v -keystore ~/.android/debug.keystore -storepass android 2>/dev/null | grep -E "SHA1|SHA256|Alias"
           APKSIGNER=$(ls $ANDROID_HOME/build-tools/*/apksigner | tail -1)
           $APKSIGNER verify --print-certs android/app/build/outputs/apk/debug/app-debug.apk | grep -E "SHA-256"
       - name: Give the APK a unique name

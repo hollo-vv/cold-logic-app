@@ -1,6 +1,7 @@
 #!/bin/bash
 # Adds native "Sign in with Google" (Android Credential Manager) as a Capacitor plugin named GoogleSignIn.
-# Run from the repo root after `npx cap add android` (and after the widgets step, if any).
+# Run from the repo root after `npx cap add android` (and after the widgets and SMS steps, if any).
+# Safe to run again. CRED_VER picks the Credential Manager version (older Capacitor builds need 1.3.0).
 # It needs no google-services.json: the app passes the Web client ID to the plugin at runtime.
 set -e
 J=android/app/src/main/java/com/coldlogic/planner
@@ -118,36 +119,29 @@ public class GoogleSignInPlugin extends Plugin {
 }
 EOF
 
-# Register it (and the widget plugin when present) in MainActivity.
-W=""
-if [ -f $J/ColdWidgetPlugin.java ]; then W="        registerPlugin(ColdWidgetPlugin.class);"; fi
-rm -f $J/MainActivity.kt
-cat > $J/MainActivity.java <<EOF
-package com.coldlogic.planner;
-
-import android.content.Intent;
-import android.os.Bundle;
-import com.getcapacitor.BridgeActivity;
-
-public class MainActivity extends BridgeActivity {
-    @Override
-    public void onCreate(Bundle savedInstanceState) {
-$W
-        registerPlugin(GoogleSignInPlugin.class);
-        super.onCreate(savedInstanceState);
-    }
-
-    @Override
-    protected void onNewIntent(Intent intent) {
-        super.onNewIntent(intent);
-        setIntent(intent);
-    }
-}
-EOF
+# Register it in MainActivity without touching anything else already registered there
+# (widgets, SMS reader). Safe to run more than once.
+MA=$J/MainActivity.java
+if [ -f "$MA" ] && grep -q "registerPlugin(GoogleSignInPlugin.class)" "$MA"; then
+  echo "GoogleSignIn already registered"
+elif [ -f "$MA" ] && grep -q "super.onCreate(savedInstanceState);" "$MA"; then
+  sed -i 's/^\( *\)super\.onCreate(savedInstanceState);/\1registerPlugin(GoogleSignInPlugin.class);\n\1super.onCreate(savedInstanceState);/' "$MA"
+else
+  # Plain Capacitor MainActivity (empty, or Kotlin): write a fresh one that keeps the other plugins.
+  rm -f $J/MainActivity.kt
+  R=""
+  [ -f $J/ColdWidgetPlugin.java ] && R="$R        registerPlugin(ColdWidgetPlugin.class);\n"
+  [ -f $J/SmsReaderPlugin.java ] && R="$R        registerPlugin(SmsReaderPlugin.class);\n"
+  R="$R        registerPlugin(GoogleSignInPlugin.class);"
+  printf 'package com.coldlogic.planner;\n\nimport android.content.Intent;\nimport android.os.Bundle;\nimport com.getcapacitor.BridgeActivity;\n\npublic class MainActivity extends BridgeActivity {\n    @Override\n    public void onCreate(Bundle savedInstanceState) {\n%b\n        super.onCreate(savedInstanceState);\n    }\n\n    @Override\n    protected void onNewIntent(Intent intent) {\n        super.onNewIntent(intent);\n        setIntent(intent);\n    }\n}\n' "$R" > "$MA"
+fi
+grep -q "registerPlugin(GoogleSignInPlugin.class)" "$MA" || { echo "could not register the sign-in plugin"; exit 1; }
 
 # Libraries (Google Maven)
 if ! grep -q "androidx.credentials:credentials:" $G; then
-  sed -i '0,/^dependencies {/s//dependencies {\n    implementation "androidx.credentials:credentials:1.5.0"\n    implementation "androidx.credentials:credentials-play-services-auth:1.5.0"\n    implementation "com.google.android.libraries.identity.googleid:googleid:1.1.1"/' $G
+  CV="${CRED_VER:-1.5.0}"
+  sed -i "0,/^dependencies {/s//dependencies {\n    implementation \"androidx.credentials:credentials:$CV\"\n    implementation \"androidx.credentials:credentials-play-services-auth:$CV\"\n    implementation \"com.google.android.libraries.identity.googleid:googleid:1.1.1\"/" $G
 fi
 grep -q "androidx.credentials:credentials:" $G || { echo "could not add the sign-in libraries"; exit 1; }
+touch /tmp/google_on
 echo "Google sign-in plugin added"
